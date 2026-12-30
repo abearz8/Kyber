@@ -9,7 +9,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.133.0",
-    "next": "16.4.0",
+    "next": "16.4.6",
     "pdf-parse": "^2.4.5",
     "posthog-js": "^1.438.7",
     "react": "19.3.0",
