@@ -3,6 +3,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import { StoreProvider } from "@/hooks/useStore";
 import AnalyticsProvider from "./AnalyticsProvider";
+import AuthGate from "./AuthGate";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -54,7 +55,7 @@ export default function RootLayout({
               "https://us.i.posthog.com"
             }
           >
-            {children}
+            <AuthGate>{children}</AuthGate>
           </AnalyticsProvider>
         </StoreProvider>
       </body>

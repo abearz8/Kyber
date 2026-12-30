@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import { useStore } from "@/hooks/useStore";
+import { useAuth } from "@/app/AuthGate";
 import { track } from "@/lib/analytics";
 import type { Tab, PlanView, WeekLayout, Course } from "@/lib/types";
 import ColorPaletteModal from "./ColorPaletteModal";
@@ -45,6 +46,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 export default function SettingsModal({ onClose, onAdd, onReset, courses = [] }: Props) {
   const { state, dispatch } = useStore();
   const settings = state.settings;
+  const auth = useAuth();
   const [confirmReset, setConfirmReset] = useState(false);
   const [showPalette, setShowPalette] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -160,8 +162,8 @@ export default function SettingsModal({ onClose, onAdd, onReset, courses = [] }:
           <Row label="Your plan" sub="Free during the beta">
             <OutlineButton label="Manage" onClick={soon} />
           </Row>
-          <Row label="Signed in as" sub="Beta tester" last>
-            <OutlineButton label="Sign out" onClick={soon} />
+          <Row label="Signed in as" sub={auth.email ?? "Beta tester"} last>
+            <OutlineButton label="Sign out" onClick={auth.email ? auth.signOut : soon} />
           </Row>
         </Section>
 

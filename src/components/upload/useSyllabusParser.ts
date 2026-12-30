@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Course } from "@/lib/types";
 import { track } from "@/lib/analytics";
+import { authHeaders } from "@/lib/webAuth";
 
 export type FileStatus = "idle" | "parsing" | "done" | "error";
 
@@ -61,7 +62,7 @@ export function useSyllabusParser() {
           const formData = new FormData();
           formData.append("files", entry.file);
           formData.append("colorIndex", String(i));
-          const res = await fetch("/api/parse", { method: "POST", body: formData });
+          const res = await fetch("/api/parse", { method: "POST", headers: await authHeaders(), body: formData });
           if (!res.ok) {
             const body = await res.json().catch(() => ({}));
             throw new Error(body.error || `HTTP ${res.status}`);
