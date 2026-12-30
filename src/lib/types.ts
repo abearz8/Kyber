@@ -22,6 +22,12 @@ export interface GradeComponent {
   count: number;
   scores: (number | null)[];
   dropLowest?: number;
+  /** Least percent needed on this component to pass the course. */
+  minimum?: number;
+  /** Best-of, option, reweighting or sub-weight rule, as one sentence. */
+  rule?: string;
+  /** Bonus / extra credit, outside the base 100% (only in Course.bonusComponents). */
+  bonus?: boolean;
 }
 
 export interface CourseEvent {
@@ -36,6 +42,18 @@ export interface CourseEvent {
   estimated?: boolean; // date inferred (week number, or start of a stated exam period) — not exact
   dateNote?: string; // human-readable note when the date is tentative, e.g. "Registrar-scheduled; exam period Dec 10–22"
   manual?: boolean; // entered by the user (not parsed from the syllabus)
+  sourceDate?: string; // the date exactly as printed in the syllabus, before academic-year anchoring
+  endDate?: string; // last day of a window (online midterm, lab week), same year handling as `date`
+  time?: string; // due/start time, 24-hour HH:MM, when the syllabus states one
+}
+
+/** A graded item the syllabus lists without any date or period ("final exam: TBA"). */
+export interface UnscheduledItem {
+  title: string;
+  type: EventType;
+  weight: number;
+  component?: string;
+  dateNote?: string;
 }
 
 export interface Policy {
@@ -61,11 +79,17 @@ export interface Course {
   subjects: string[];
   tips: string[];
   semester?: Semester;
-  classMeetings?: { days: number[]; startTime?: string; room?: string };
+  classMeetings?: { days: number[]; startTime?: string; endTime?: string; room?: string };
   /** Parser found no dated deadlines in the syllabus (the honest "No deadlines found" state). */
   noDeadlines?: boolean;
   /** Human-readable notes from the parser (e.g. "3 items listed without a date were skipped"). */
   parseNotes?: string[];
+  /** Graded items with no date yet; kept so they aren't lost (never turned into a guessed date). */
+  unscheduled?: UnscheduledItem[];
+  /** Bonus / extra-credit items, kept out of gradeComponents so they never inflate the base 100%. */
+  bonusComponents?: GradeComponent[];
+  /** false when the syllabus never prints its year (so `term` holds only the season). */
+  yearStated?: boolean;
 }
 
 export type Tab = "courses" | "now" | "plan";

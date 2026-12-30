@@ -1,7 +1,10 @@
 {
   "functions": {
     "src/app/api/parse/route.ts": {
-      "maxDuration": 60
+      "maxDuration": 120
+    },
+    "src/app/api/claude/route.ts": {
+      "maxDuration": 180
     }
   }
 }

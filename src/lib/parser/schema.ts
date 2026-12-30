@@ -3,9 +3,9 @@
  * Port of sources/syllabus_parser/schema.py
  */
 
-import type { Course, GradeComponent, CourseEvent, Policy, PaletteColor } from "../types";
+import type { Course, GradeComponent, CourseEvent, Policy, PaletteColor, UnscheduledItem } from "../types";
 import { PALETTE } from "../types";
-import { anchorAndFilterDates } from "../academicCalendar";
+import { anchorAndFilterDates, anchorToAcademicYear } from "../academicCalendar";
 
 export { PALETTE };
 
@@ -19,7 +19,8 @@ export const EXTRACT_SCHEMA = {
   properties: {
     code: { type: "string", description: "Course code, e.g. 'PSYC 101'. Empty string if unknown." },
     title: { type: "string", description: "Full course title." },
-    term: { type: "string", description: "Term, e.g. 'Fall 2026'. Empty string if unknown." },
+    term: { type: "string", description: "Term as printed, e.g. 'Fall 2026', 'Fall 2023 / Winter 2024'. Season only when no year is printed. Empty string if unknown." },
+    yearStated: { type: "boolean", description: "false when the syllabus never prints the year of its term or dates." },
     instructor: { type: "string", description: "Instructor name. Empty string if unknown." },
     targetGrade: { type: "number", description: "Grade goal stated in syllabus, else 85." },
     subjects: {
@@ -53,8 +54,11 @@ export const EXTRACT_SCHEMA = {
           type: { type: "string", enum: [...COMPONENT_TYPES] },
           count: { type: "integer", description: "Number of individual items. 1 if unknown." },
           dropLowest: { type: "integer", description: "How many lowest are dropped. 0 if none." },
+          bonus: { type: "boolean", description: "true for bonus / extra credit that is not part of the base 100%." },
+          minimum: { type: "number", description: "Least percent needed on this component to pass the course; 0 if none." },
+          rule: { type: "string", description: "One short sentence on best-of, options, reweighting or sub-weights; empty if none." },
         },
-        required: ["name", "weight", "type", "count", "dropLowest"],
+        required: ["name", "weight", "type", "count", "dropLowest", "bonus", "minimum", "rule"],
       },
     },
     events: {
@@ -71,6 +75,8 @@ export const EXTRACT_SCHEMA = {
             description:
               "ISO date YYYY-MM-DD. If no exact date but a period/range is given (e.g. an exam scheduled within an exam period), use the START of that period. Empty string only if there is no date or period at all.",
           },
+          endDate: { type: "string", description: "Last day of a window (ISO); empty otherwise." },
+          time: { type: "string", description: "Due/start time in 24-hour HH:MM if stated; empty otherwise." },
           dateConfirmed: {
             type: "boolean",
             description: "true if the date is stated exactly; false if inferred from a period/range or week number.",
@@ -117,13 +123,14 @@ export const EXTRACT_SCHEMA = {
           items: { type: "string", enum: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] },
         },
         startTime: { type: "string", description: "Class start time, e.g. '10:30 AM'." },
+        endTime: { type: "string", description: "Class end time, e.g. '11:50 AM', if stated." },
         room: { type: "string", description: "Room or location, if stated." },
       },
       required: ["days"],
     },
     recurringAssignments: {
       type: "array",
-      description: "Assignments that recur on the same day every week (e.g. weekly problem sets due every Thursday). Only include if the syllabus explicitly states a recurring pattern.",
+      description: "Assignments that recur on the same day every week (e.g. weekly problem sets due every Thursday). Only include if the syllabus explicitly states the weekday AND the dates the series runs between; never guess either.",
       items: {
         type: "object",
         additionalProperties: false,
@@ -141,7 +148,7 @@ export const EXTRACT_SCHEMA = {
     },
   },
   required: [
-    "code", "title", "term", "instructor", "targetGrade",
+    "code", "title", "term", "yearStated", "instructor", "targetGrade",
     "subjects", "tips", "studyMethod", "gradeComponents", "events", "policies",
     "scheduleFound", "scheduleNote",
   ],
@@ -168,6 +175,7 @@ export interface RawExtraction {
   code?: string;
   title?: string;
   term?: string;
+  yearStated?: boolean;
   instructor?: string;
   targetGrade?: number;
   subjects?: string[];
@@ -179,11 +187,16 @@ export interface RawExtraction {
     type?: string;
     count?: number;
     dropLowest?: number;
+    bonus?: boolean;
+    minimum?: number;
+    rule?: string;
   }>;
   events?: Array<{
     type?: string;
     title?: string;
     date?: string;
+    endDate?: string;
+    time?: string;
     dateConfirmed?: boolean;
     dateNote?: string;
     weight?: number;
@@ -192,7 +205,7 @@ export interface RawExtraction {
   scheduleFound?: boolean;
   scheduleNote?: string;
   policies?: Array<{ label?: string; value?: string }>;
-  classMeetings?: { days?: string[]; startTime?: string; room?: string };
+  classMeetings?: { days?: string[]; startTime?: string; endTime?: string; room?: string };
   recurringAssignments?: Array<{
     title?: string;
     type?: string;
@@ -208,10 +221,37 @@ export interface RawExtraction {
  * Normalize raw Claude extraction into the app's Course shape.
  * Port of normalize_and_validate() in schema.py
  */
+export interface NormalizeOptions {
+  /**
+   * Keep every date exactly as the syllabus prints it: no academic-year
+   * anchoring and no window filter. The iOS app asks for this (it places a
+   * course in its term itself, keeping weekdays); the web app keeps the
+   * anchored, filtered view. Either way each event carries `sourceDate`.
+   */
+  preserveSourceDates?: boolean;
+}
+
+/** Event → grade component link: exact name, then slug, then a unique name containment. */
+function componentFor(name: string, components: GradeComponent[]): string | undefined {
+  const key = name.trim().toLowerCase();
+  if (!key) return undefined;
+  const exact = components.find((c) => c.name.toLowerCase() === key);
+  if (exact) return exact.id;
+  const slug = slugify(key, "");
+  const bySlug = components.find((c) => c.id === slug || slugify(c.name, "") === slug);
+  if (bySlug) return bySlug.id;
+  const loose = components.filter((c) => {
+    const n = c.name.toLowerCase();
+    return n.includes(key) || key.includes(n);
+  });
+  return loose.length === 1 ? loose[0].id : undefined;
+}
+
 export function normalize(
   raw: RawExtraction,
   color: string = PALETTE[0],
-  today?: string
+  today?: string,
+  opts: NormalizeOptions = {}
 ): Course {
   // Reference date for anchoring extracted dates into the current academic
   // year. Defaults to "now" so uploads are always current.
@@ -227,6 +267,7 @@ export function normalize(
   // Grade components
   const seenIds = new Set<string>();
   const components: GradeComponent[] = [];
+  const bonusComponents: GradeComponent[] = [];
   for (const c of raw.gradeComponents || []) {
     const name = (c.name || "").trim();
     if (!name) continue;
@@ -249,36 +290,62 @@ export function normalize(
       scores: Array(count).fill(null),
     };
     if (drop > 0) comp.dropLowest = drop;
-    components.push(comp);
+    const minimum = toNum(c.minimum, 0);
+    if (minimum > 0 && minimum <= 100) comp.minimum = minimum;
+    const rule = (c.rule || "").trim();
+    if (rule) comp.rule = rule;
+    // Bonus marks sit outside the base 100%, so they never inflate a grade
+    // total (Queen's PSYC 100's 5% research bonus made the breakdown 105%).
+    if (c.bonus === true || (/\bbonus\b|extra credit/i.test(name) && c.bonus !== false)) {
+      comp.bonus = true;
+      bonusComponents.push(comp);
+    } else {
+      components.push(comp);
+    }
   }
-
-  const nameToId = new Map(components.map((c) => [c.name.toLowerCase(), c.id]));
+  const linkable = [...components, ...bonusComponents];
 
   // Events — only keep those with valid ISO dates (count the ones we drop so
   // the UI can be honest about it instead of silently losing them)
   const events: CourseEvent[] = [];
+  const unscheduled: UnscheduledItem[] = [];
   let droppedNoDate = 0;
   for (let i = 0; i < (raw.events || []).length; i++) {
     const e = raw.events![i];
     const date = (e.date || "").trim();
-    if (!ISO_DATE.test(date)) { droppedNoDate++; continue; }
-
     const etype = EVENT_TYPES.includes(e.type as typeof EVENT_TYPES[number])
       ? (e.type as CourseEvent["type"])
       : "assignment";
+    if (!ISO_DATE.test(date)) {
+      droppedNoDate++;
+      // Keep graded work without a date (never guess one); skip undated readings.
+      const title = (e.title || "").trim();
+      if (title && etype !== "reading") {
+        const item: UnscheduledItem = { title, type: etype, weight: Math.round(toNum(e.weight, 0) * 100) / 100 };
+        const comp = componentFor(e.component || "", linkable);
+        if (comp) item.component = comp;
+        const note = (e.dateNote || "").trim();
+        if (note) item.dateNote = note;
+        unscheduled.push(item);
+      }
+      continue;
+    }
 
     const ev: CourseEvent = {
       id: `${cid}-e${i}`,
       type: etype,
       title: (e.title || "Untitled").trim(),
       date,
+      sourceDate: date,
       weight: Math.round(toNum(e.weight, 0) * 100) / 100,
       courseId: cid,
     };
-    const compName = (e.component || "").trim().toLowerCase();
-    if (compName && nameToId.has(compName)) {
-      ev.component = nameToId.get(compName);
-    }
+    const comp = componentFor(e.component || "", linkable);
+    if (comp) ev.component = comp;
+    const endDate = (e.endDate || "").trim();
+    if (ISO_DATE.test(endDate) && endDate > date) ev.endDate = endDate;
+    const time = (e.time || "").trim();
+    if (/^([01]?\d|2[0-3]):[0-5]\d$/.test(time)) ev.time = time.padStart(5, "0");
     // Tentative date (inferred from an exam period, not stated exactly): flag it
     // so the UI can mark it, and carry the period wording for display.
     if (e.dateConfirmed === false) ev.estimated = true;
@@ -299,8 +366,7 @@ export function normalize(
     const etype = EVENT_TYPES.includes(r.type as typeof EVENT_TYPES[number])
       ? (r.type as CourseEvent["type"])
       : "assignment";
-    const compName = (r.component || "").trim().toLowerCase();
-    const compId = compName && nameToId.has(compName) ? nameToId.get(compName) : undefined;
+    const compId = componentFor(r.component || "", linkable);
     const weight = Math.round(toNum(r.weight, 0) * 100) / 100;
 
     // Walk from startDate to endDate, emitting one event per matching weekday
@@ -319,6 +385,7 @@ export function normalize(
         type: etype,
         title,
         date: iso,
+        sourceDate: iso,
         weight,
         courseId: cid,
         recurringPattern: { dayOfWeek: dow, endDate },
@@ -332,15 +399,18 @@ export function normalize(
 
   // Anchor every extracted date into the current academic year (fixing stale
   // or mis-parsed years) and keep only deadlines within the next 12 months.
-  const normalizedEvents = anchorAndFilterDates(events, ref).sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
+  const placed = opts.preserveSourceDates
+    ? events
+    : anchorAndFilterDates(events, ref).map((e) =>
+        e.endDate ? { ...e, endDate: anchorToAcademicYear(e.endDate, ref) } : e
+      );
+  const normalizedEvents = [...placed].sort((a, b) => a.date.localeCompare(b.date));
 
   // Honesty notes: what the syllabus did NOT give us.
   const parseNotes: string[] = [];
   if (droppedNoDate > 0) {
     parseNotes.push(
-      `${droppedNoDate} item${droppedNoDate > 1 ? "s" : ""} listed without a date ${droppedNoDate > 1 ? "were" : "was"} skipped`
+      `${droppedNoDate} item${droppedNoDate > 1 ? "s are" : " is"} listed without a date`
     );
   }
   const scheduleNote = (raw.scheduleNote || "").trim();
@@ -360,6 +430,7 @@ export function normalize(
     if (days.length > 0) {
       classMeetings = { days };
       if (rawMeetings.startTime) classMeetings.startTime = rawMeetings.startTime;
+      if (rawMeetings.endTime) classMeetings.endTime = rawMeetings.endTime;
       if (rawMeetings.room) classMeetings.room = rawMeetings.room;
     }
   }
@@ -385,7 +456,9 @@ export function normalize(
   // Guard against the model literally returning "unknown"/"<UNKNOWN>" for a
   // missing term, which would otherwise show through to the UI.
   const rawTerm = (raw.term || "").trim();
-  const term = rawTerm && !/^<?\s*unknown\s*>?$/i.test(rawTerm) ? rawTerm : "This term";
+  let term = rawTerm && !/^<?\s*unknown\s*>?$/i.test(rawTerm) ? rawTerm : "This term";
+  // No year printed: don't let a guessed year pose as the syllabus's own.
+  if (raw.yearStated === false) term = term.replace(/\s*\b(19|20)\d{2}\b/g, "").trim() || "This term";
 
   const course: Course = {
     id: cid,
@@ -405,6 +478,9 @@ export function normalize(
   };
   if (classMeetings) course.classMeetings = classMeetings;
   if (normalizedEvents.length === 0) course.noDeadlines = true;
+  if (unscheduled.length) course.unscheduled = unscheduled;
+  if (bonusComponents.length) course.bonusComponents = bonusComponents;
+  if (raw.yearStated === false) course.yearStated = false;
   if (parseNotes.length) course.parseNotes = parseNotes;
   return course;
 }

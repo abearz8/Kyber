@@ -6,7 +6,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { extractContent, type ExtractedContent } from "./extract";
 import { extractWithClaude } from "./llm";
-import { normalize, PALETTE, type RawExtraction } from "./schema";
+import { normalize, PALETTE, type NormalizeOptions, type RawExtraction } from "./schema";
 import type { Course } from "../types";
 
 let _client: Anthropic | null = null;
@@ -24,9 +24,10 @@ function getClient(): Anthropic {
 export async function parseBytes(
   data: Buffer,
   filename: string,
-  color?: string
+  color?: string,
+  opts: NormalizeOptions = {}
 ): Promise<Course> {
-  const { course } = await parseBytesDebug(data, filename, color);
+  const { course } = await parseBytesDebug(data, filename, color, opts);
   return course;
 }
 
@@ -49,12 +50,25 @@ export interface ParseDebug {
 export async function parseBytesDebug(
   data: Buffer,
   filename: string,
-  color?: string
+  color?: string,
+  opts: NormalizeOptions = {}
 ): Promise<ParseDebug> {
   const client = getClient();
+  const started = Date.now();
   const content = await extractContent(data, filename);
-  const raw = await extractWithClaude(content, client);
-  const course = normalize(raw, color ?? PALETTE[0]);
+  const extractMs = Date.now() - started;
+  // One line per parse: sizes, tokens and timings only — never document text.
+  const raw = await extractWithClaude(content, client, (u) =>
+    console.log(
+      `[parser] ${content.kind} pages=${content.kind === "text" ? content.pages ?? "?" : "?"} ` +
+        `chars=${content.kind === "text" ? content.text.length : 0} extract_ms=${extractMs} model=${u.model} ` +
+        `in=${u.inputTokens} out=${u.outputTokens} stop=${u.stopReason} llm_ms=${u.ms}`
+    )
+  );
+  const course = normalize(raw, color ?? PALETTE[0], undefined, opts);
+  if (content.kind === "text" && content.truncated) {
+    course.parseNotes = [...(course.parseNotes ?? []), "This syllabus is very long; only the first part was read"];
+  }
   return { filename, content, raw, course };
 }
 
