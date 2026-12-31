@@ -70,8 +70,6 @@ This is a judgement call, not something the syllabus prints. Ask: what must a no
 const EXTRACT_TOOL: Anthropic.Tool = {
   name: "extract_syllabus",
   description: "Extract structured course information from a syllabus.",
-  // Without this, Haiku 5.5 sometimes sends a list as a string of JSON and every date is lost.
-  strict: true,
   input_schema: EXTRACT_SCHEMA as Anthropic.Tool["input_schema"],
 };
 
@@ -141,7 +139,9 @@ export async function extractWithClaude(
       model,
       max_tokens: MAX_OUTPUT_TOKENS,
       system: SYSTEM_PROMPT,
-      tools: [EXTRACT_TOOL],
+      // Without strict, Haiku 5.5 sometimes sends a list as a string of JSON and every date is lost.
+      // Sonnet 4.6 and Haiku 4.5 refuse a strict schema this big.
+      tools: [{ ...EXTRACT_TOOL, strict: model.startsWith("claude-haiku-5") }],
       tool_choice: { type: think ? "auto" : "any" },
       ...(think ? { output_config: { effort: "low" } } : {}),
       messages: [{ role: "user", content: userContent }],
