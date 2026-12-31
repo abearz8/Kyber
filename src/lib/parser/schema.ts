@@ -128,6 +128,15 @@ export const EXTRACT_SCHEMA = {
       },
       required: ["days"],
     },
+    prepHoursPerClass: {
+      type: "number",
+      description: "Your best estimate of the hours a student must prepare BEFORE a normal class, in half hours, 0 to 4. 0 when they can just show up.",
+    },
+    keyPoints: {
+      type: "array",
+      description: "The three or four things a student most needs to know, most important first. At most 12 words each, plain everyday words.",
+      items: { type: "string" },
+    },
     recurringAssignments: {
       type: "array",
       description: "Assignments that recur on the same day every week (e.g. weekly problem sets due every Thursday). Only include if the syllabus explicitly states the weekday AND the dates the series runs between; never guess either.",
@@ -150,7 +159,7 @@ export const EXTRACT_SCHEMA = {
   required: [
     "code", "title", "term", "yearStated", "instructor", "targetGrade",
     "subjects", "tips", "studyMethod", "gradeComponents", "events", "policies",
-    "scheduleFound", "scheduleNote",
+    "scheduleFound", "scheduleNote", "prepHoursPerClass", "keyPoints",
   ],
 };
 
@@ -205,6 +214,8 @@ export interface RawExtraction {
   scheduleFound?: boolean;
   scheduleNote?: string;
   policies?: Array<{ label?: string; value?: string }>;
+  prepHoursPerClass?: number;
+  keyPoints?: string[];
   classMeetings?: { days?: string[]; startTime?: string; endTime?: string; room?: string };
   recurringAssignments?: Array<{
     title?: string;
@@ -496,6 +507,12 @@ export function normalize(
     subjects,
     tips,
   };
+  const keyPoints = (raw.keyPoints || []).map((k) => k.trim()).filter(Boolean).slice(0, 4);
+  if (keyPoints.length) course.keyPoints = keyPoints;
+  // Half hours, and never a silly number: a wrong guess is easy to change in the app.
+  if (typeof raw.prepHoursPerClass === "number" && Number.isFinite(raw.prepHoursPerClass)) {
+    course.prepHoursPerClass = Math.min(4, Math.max(0, Math.round(raw.prepHoursPerClass * 2) / 2));
+  }
   if (classMeetings) course.classMeetings = classMeetings;
   if (normalizedEvents.length === 0) course.noDeadlines = true;
   if (unscheduled.length) course.unscheduled = unscheduled;

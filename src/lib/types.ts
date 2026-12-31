@@ -78,6 +78,10 @@ export interface Course {
   policies: Policy[];
   subjects: string[];
   tips: string[];
+  /** The few things worth knowing, picked from the policies and tips, in plain words. */
+  keyPoints?: string[];
+  /** Hours a student needs to prepare before a normal class; 0 when they can just show up. */
+  prepHoursPerClass?: number;
   semester?: Semester;
   classMeetings?: { days: number[]; startTime?: string; endTime?: string; room?: string };
   /** Parser found no dated deadlines in the syllabus (the honest "No deadlines found" state). */

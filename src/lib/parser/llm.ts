@@ -42,14 +42,25 @@ GRADES
 - \`minimum\`: the least a student must score on that component to pass the course ("must get at least 45% on the final"); 0 if none.
 - \`rule\`: one short sentence for anything else that changes how it counts — best N of M, dropped lowest, one of two options, missed-test weight moving to the final, sub-weights of its stages (e.g. "Report 12%, presentation 5%, peer evaluation 3%"). Empty if none.
 
-WHAT STUDENTS READ (\`policies\`, \`tips\`, \`studyMethod\`)
+WHAT STUDENTS READ (\`policies\`, \`tips\`, \`studyMethod\`, \`keyPoints\`)
 Students skim these on a phone. Write each one plainly, lead with the rule or number, and stop.
 - Accuracy comes before brevity. Keep every number, date, deadline, condition and exception exactly as the syllabus states it. When a rule has an exception or a limit, it stays in the same entry ("10% a day late, up to 3 days; not accepted after that"). If a rule truly needs a second sentence to stay correct, use it.
 - \`policies\`: every rule that can cost or earn marks or get a student in trouble: late work, missed tests and make-ups, extensions and accommodation deadlines, attendance and participation, pass requirements, grade rounding or appeals, calculator and exam aids, group work, collaboration, AI use, academic integrity terms specific to this course. One entry per rule. \`label\` is one to four words. \`value\` is one short sentence, two at most. Leave out university boilerplate that has no number, deadline or course-specific condition (generic statements that plagiarism is an offence, support services, land acknowledgements).
 - \`tips\`: zero to four, one short sentence each. A tip must come from something this syllabus says and tell the student something they can act on (what an exam covers or its format, which work builds on earlier work, where the schedule is heavy). Give none rather than a weak one. Never give advice that fits any course ("start early", "attend class", "review your notes"), and never assume anything the syllabus doesn't say.
 - \`studyMethod\`: \`name\` is two to five words. \`why\` is one short sentence naming the graded work in this course that makes it fit.
 - Say each thing once across \`policies\`, \`tips\`, \`studyMethod\` and the \`rule\` and \`minimum\` of grade components. If a component's \`rule\` already says it, don't repeat it as a policy or a tip, unless it is a requirement to pass the course, which is always also a policy.
-- Write \`tips\` last. Check each against every policy and component rule: if it restates one, even in other words (a pass mark, a calculator or AI ban, a dropped quiz, a late penalty), leave it out.`;
+- Write \`tips\` last. Check each against every policy and component rule: if it restates one, even in other words (a pass mark, a calculator or AI ban, a dropped quiz, a late penalty), leave it out.
+- \`keyPoints\`: write these after everything else. Pick the three or four things from \`policies\`, grade rules and \`tips\` that would hurt most to miss (pass requirements, late penalties, missed tests, attendance that counts, exam aids). This is the only list repeated from the others. Each is one line of at most 12 words, the way a friend in the class would text it: short everyday words, "you", no label, no jargon, no semicolons or dashes, no pep talk. Numbers and limits stay exact. If an exception would not fit, pick wording that is still true without it. Good: "You need 50% on the final to pass." "Late work loses 10% a day, up to 3 days." "Miss 3 classes and you lose participation marks." Bad: "Late submission policy: assignments submitted after the deadline will incur a penalty."
+
+CLASS PREP (\`prepHoursPerClass\`)
+This is a judgement call, not something the syllabus prints. Ask: what must a normal student do before a normal class so they can follow it and take part?
+- Case-method courses, where class time is spent discussing a case students read and work through first: about 2.
+- Seminars and discussion courses with assigned readings for each class: 1 to 2, by how much reading.
+- Flipped classes or a required pre-class quiz, video or chapter: 0.5 to 1.
+- Language or studio classes with set work for each class: 0.5 to 1.
+- Ordinary lectures (science, math, programming, most first-year courses) where the material is taught in class: 0, even when a textbook chapter is listed beside each topic as background.
+- If the syllabus states the hours itself, use them, divided by the classes in a week. Do not count assignments, labs, studying for tests or review after class.
+- When it is unclear, choose the lower number.`;
 
 const EXTRACT_TOOL: Anthropic.Tool = {
   name: "extract_syllabus",
