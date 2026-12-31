@@ -247,6 +247,22 @@ function componentFor(name: string, components: GradeComponent[]): string | unde
   return loose.length === 1 ? loose[0].id : undefined;
 }
 
+/** The words in a sentence that carry meaning, with plurals folded together. */
+function keyWords(text: string): Set<string> {
+  const skip = new Set(["that", "this", "with", "from", "have", "must", "will", "your", "they", "their", "than", "into", "only", "each", "every", "least", "allowed", "permitted"]);
+  return new Set(
+    (text.toLowerCase().match(/[a-z]{4,}|\d+/g) || []).filter((w) => !skip.has(w)).map((w) => w.replace(/(zes|es|s)$/, "")),
+  );
+}
+
+/** True when a tip mostly says what a policy or grade rule already does. The rule is what stays. */
+export function restates(tip: string, rule: string): boolean {
+  const a = keyWords(tip);
+  const b = keyWords(rule);
+  const shared = [...a].filter((w) => b.has(w)).length;
+  return shared >= 2 && shared / a.size >= 0.5;
+}
+
 export function normalize(
   raw: RawExtraction,
   color: string = PALETTE[0],
@@ -448,10 +464,14 @@ export function normalize(
   let target = toNum(raw.targetGrade, 85);
   if (target < 50 || target > 100) target = 85;
 
-  const tips = (raw.tips || []).map((t) => t.trim()).filter(Boolean);
   const policies: Policy[] = (raw.policies || [])
     .filter((p) => (p.label || "").trim() && (p.value || "").trim())
     .map((p) => ({ label: p.label!.trim(), value: p.value!.trim() }));
+  const said = [
+    ...policies.map((p) => `${p.label} ${p.value}`),
+    ...components.map((c) => `${c.name} ${c.rule ?? ""}`),
+  ];
+  const tips = (raw.tips || []).map((t) => t.trim()).filter((t) => t && !said.some((s) => restates(t, s)));
 
   // Guard against the model literally returning "unknown"/"<UNKNOWN>" for a
   // missing term, which would otherwise show through to the UI.
