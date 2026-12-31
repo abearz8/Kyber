@@ -47,16 +47,35 @@ export async function extractContent(
 // expensive Claude vision path. Type the class locally so we don't depend on the
 // stale v1 `@types/pdf-parse` stub, which still declares the function form.
 type PdfParseModule = {
-  PDFParse: new (opts: { data: Buffer }) => {
-    getText(params?: { first?: number }): Promise<{ text: string; pages?: Array<{ text: string; num: number }> }>;
-    destroy(): Promise<void>;
+  PDFParse: {
+    new (opts: { data: Buffer }): {
+      getText(params?: { first?: number }): Promise<{ text: string; pages?: Array<{ text: string; num: number }> }>;
+      destroy(): Promise<void>;
+    };
+    setWorker(src: string): string;
   };
 };
 
+/**
+ * pdf-parse, set up for a server. pdf.js expects browser drawing classes the moment it loads and a
+ * worker file beside it. On Vercel neither is there, so every PDF used to fall back to page images,
+ * which cost several times more. Reading text never draws, so empty classes are enough, and the
+ * worker comes from the package itself.
+ */
+function loadPdfParse(): PdfParseModule {
+  const g = globalThis as Record<string, unknown>;
+  for (const name of ["DOMMatrix", "Path2D", "ImageData"]) g[name] ??= class {};
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const pdf = require("pdf-parse") as PdfParseModule;
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const worker = require("pdf-parse/worker") as { getData(): string };
+  pdf.PDFParse.setWorker(worker.getData());
+  return pdf;
+}
+
 async function extractPdf(data: Buffer): Promise<ExtractedContent> {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const { PDFParse } = require("pdf-parse") as PdfParseModule;
+    const { PDFParse } = loadPdfParse();
     const parser = new PDFParse({ data });
     let text = "";
     let pageCount: number | undefined;
