@@ -50,7 +50,7 @@ Students skim these on a phone. Write each one plainly, lead with the rule or nu
 - \`studyMethod\`: \`name\` is two to five words. \`why\` is one short sentence naming the graded work in this course that makes it fit.
 - Say each thing once across \`policies\`, \`tips\`, \`studyMethod\` and the \`rule\` and \`minimum\` of grade components. If a component's \`rule\` already says it, don't repeat it as a policy or a tip, unless it is a requirement to pass the course, which is always also a policy.
 - Write \`tips\` last. Check each against every policy and component rule: if it restates one, even in other words (a pass mark, a calculator or AI ban, a dropped quiz, a late penalty), leave it out.
-- \`keyPoints\`: write these after everything else. Pick the three or four things from \`policies\`, grade rules and \`tips\` that would hurt most to miss (pass requirements, late penalties, missed tests, attendance that counts, exam aids). This is the only list repeated from the others. Each is one line of at most 12 words, the way a friend in the class would text it: short everyday words, "you", no label, no jargon, no semicolons or dashes, no pep talk. Numbers and limits stay exact. If an exception would not fit, pick wording that is still true without it. Good: "You need 50% on the final to pass." "Late work loses 10% a day, up to 3 days." "Miss 3 classes and you lose participation marks." Bad: "Late submission policy: assignments submitted after the deadline will incur a penalty."
+- \`keyPoints\`: write these after everything else. Pick the three or four things from \`policies\`, grade rules and \`tips\` that would hurt most to miss (pass requirements, late penalties, missed tests, attendance that counts, exam aids). This is the only list repeated from the others. Each is one line of at most 12 words, the way a friend in the class would text it: short everyday words, "you", no label, no jargon, no semicolons or dashes, no pep talk. Write whole sentences, not clipped notes: "You must", "You can't", "Bring your", never "Late quizzes not accepted". One idea each. Numbers and limits stay exact. If an exception would not fit, pick wording that is still true without it. Good: "You need 50% on the final to pass." "Late work loses 10% a day, up to 3 days." "Miss 3 classes and you lose participation marks." Bad: "Late submission policy: assignments submitted after the deadline will incur a penalty."
 
 CLASS PREP (\`prepHoursPerClass\`)
 This is a judgement call, not something the syllabus prints. Ask: what must a normal student do before a normal class so they can follow it and take part?
@@ -60,7 +60,9 @@ This is a judgement call, not something the syllabus prints. Ask: what must a no
 - Language or studio classes with set work for each class: 0.5 to 1.
 - Ordinary lectures (science, math, programming, most first-year courses) where the material is taught in class: 0, even when a textbook chapter is listed beside each topic as background.
 - If the syllabus states the hours itself, use them, divided by the classes in a week. Do not count assignments, labs, studying for tests or review after class.
-- When it is unclear, choose the lower number.`;
+- A list of topics with chapter numbers ("Week 3: Neurons, ch 3") is background for a lecture, so the answer is still 0. Only go above 0 when the syllabus says or clearly implies students must come to class prepared.
+- When it is unclear, choose the lower number.
+- A case, reading or topic listed for a class day is an event of type \`reading\`, never \`assignment\`, unless students hand something in for it.`;
 
 const EXTRACT_TOOL: Anthropic.Tool = {
   name: "extract_syllabus",
