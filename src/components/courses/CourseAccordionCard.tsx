@@ -141,13 +141,6 @@ export default function CourseAccordionCard({ course, open, onToggle, onOpenDeta
         <div style={{ padding: "0 16px 18px 30px" }}>
           <div style={{ height: 1, background: "var(--track)", margin: "0 0 16px" }} />
 
-          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 12 }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--text-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <circle cx="12" cy="8" r="4" /><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
-            </svg>
-            <span style={{ fontSize: 15, color: "var(--text-2)", fontWeight: 500 }}>{course.instructor}</span>
-          </div>
-
           <Label>Current focus</Label>
           <p style={{ fontWeight: 700, fontSize: 17, color: "var(--ink)", margin: "4px 0 14px", lineHeight: 1.3 }}>
             {course.currentTopic}

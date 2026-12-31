@@ -68,7 +68,6 @@ export interface Course {
   code: string;
   title: string;
   term: string;
-  instructor: string;
   color: string;
   targetGrade: number;
   currentTopic: string;

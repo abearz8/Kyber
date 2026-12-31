@@ -8,11 +8,11 @@ import { EXTRACT_SCHEMA, type RawExtraction } from "./schema";
 import type { ExtractedContent } from "./extract";
 
 // Cost-minimized model selection:
-// - Text-layer syllabi (the common case) use Haiku — the cheapest model that
-//   reliably extracts structured data. This covers nearly every real upload.
+// - Text-layer syllabi (the common case) use Haiku 5.5: on 12 real syllabi it
+//   matched Haiku 4.5 at about an eighth of the price (scripts/benchmark-parse.ts).
 // - Only scanned/image PDFs fall back to Sonnet's vision, where the extra
 //   accuracy on OCR-quality pages is worth the cost. This path is rare.
-const TEXT_MODEL = process.env.KYBER_PARSER_MODEL || "claude-haiku-4-5";
+const TEXT_MODEL = process.env.KYBER_PARSER_MODEL || "claude-haiku-5-5";
 const VISION_MODEL =
   process.env.KYBER_PARSER_VISION_MODEL || "claude-sonnet-4-6";
 
@@ -26,7 +26,10 @@ DATES
 - A window (an online midterm open Feb 22–26): \`date\` is the first day, \`endDate\` the last. A due time ("11:59 pm", "18:00"): \`time\` in 24-hour HH:MM.
 - One graded item with several dated stages (proposal, draft, final submission; initial post and reply): one event per stage, each with the same \`component\`.
 - A graded item with no date at all (e.g. "Final exam: date TBA"): still list it as an event with an empty \`date\` and the wording in \`dateNote\`.
-- Administrative dates (add/drop, withdrawal, registration, study break, holidays) are not events.
+- Administrative dates (add/drop, withdrawal, registration, study break, holidays) are not events. Neither is the day something is released, posted or returned: only when it is due or written.
+
+UNITS (\`subjects\`)
+- One short name per unit, at most 45 characters, like a chapter heading. Keep a number the syllabus gives ("Module 1: Competing in a Digital World") and leave out the list of subtopics, cases, companies and readings under it.
 
 SCHEDULE HONESTY
 - Many syllabi contain NO dates at all (the schedule is distributed separately or posted on the LMS). In that case the correct answer is \`scheduleFound\` = false and no dated events. Never invent, guess, or assume a "typical" date. A missing date is far better than a wrong one.
@@ -36,7 +39,7 @@ SCHEDULE HONESTY
 - \`classMeetings\`: only days and times the syllabus prints. Asynchronous or unstated: empty \`days\`.
 
 GRADES
-- Capture every graded component with its weight as a percentage (0–100), exactly as written (keep decimals). Base weights should sum to 100.
+- Capture every graded component with its weight as a percentage (0–100), exactly as written (keep decimals). Base weights should sum to 100: add them up before you answer. Never copy a neighbour's weight onto an item that has none beside it: use the weight the syllabus gives for it elsewhere ("Final exam (worth 40%)" in the schedule counts). If exactly one item still has no weight, it is what's left to reach 100.
 - Bonus / extra credit (e.g. "up to 5% bonus for research participation") is its own component with \`bonus\` true; it is not part of the base 100.
 - Keep one component per line of the grade table. "Two tests, 20% each" is two components (Test 1, Test 2); "10 online assignments, 1.5% each" is one 15% component with \`count\` 10.
 - \`minimum\`: the least a student must score on that component to pass the course ("must get at least 45% on the final"); 0 if none.
@@ -67,8 +70,27 @@ This is a judgement call, not something the syllabus prints. Ask: what must a no
 const EXTRACT_TOOL: Anthropic.Tool = {
   name: "extract_syllabus",
   description: "Extract structured course information from a syllabus.",
+  // Without this, Haiku 5.5 sometimes sends a list as a string of JSON and every date is lost.
+  strict: true,
   input_schema: EXTRACT_SCHEMA as Anthropic.Tool["input_schema"],
 };
+
+const LISTS = ["subjects", "tips", "gradeComponents", "events", "policies", "keyPoints", "recurringAssignments"] as const;
+
+/** Every list as a list. One sent as a string of JSON is read; anything else fails loudly rather than save a course with no dates. */
+export function checkedLists(input: Record<string, unknown>): RawExtraction {
+  const out: Record<string, unknown> = { ...input };
+  for (const key of LISTS) {
+    let value = out[key];
+    if (typeof value === "string" && value.trim()) {
+      try { value = JSON.parse(value); } catch { /* reported below */ }
+    }
+    if (value == null || value === "") value = [];
+    if (!Array.isArray(value)) throw new Error(`Syllabus extraction returned ${key} in the wrong shape`);
+    out[key] = value;
+  }
+  return out as RawExtraction;
+}
 
 /** What one model call cost, for logs and the benchmark harness (no document text). */
 export interface ExtractUsage {
@@ -81,7 +103,7 @@ export interface ExtractUsage {
 
 // Big enough that a long syllabus's events, policies and tips never get cut off
 // mid-tool-call (the old 4096 could); only tokens actually generated are billed.
-const MAX_OUTPUT_TOKENS = 16_000;
+const MAX_OUTPUT_TOKENS = 20_000;
 
 export async function extractWithClaude(
   content: ExtractedContent,
@@ -111,15 +133,25 @@ export async function extractWithClaude(
           },
         ];
 
+  // Haiku 5.5 thinks a little first, which a forced tool call would skip. That's what gets the weights
+  // right when a PDF's grade table comes out jumbled. Low effort was as accurate as more, and faster.
+  const thinks = content.kind === "text" && model.startsWith("claude-haiku-5");
+  const ask = (think: boolean) => {
+    const params = {
+      model,
+      max_tokens: MAX_OUTPUT_TOKENS,
+      system: SYSTEM_PROMPT,
+      tools: [EXTRACT_TOOL],
+      tool_choice: { type: think ? "auto" : "any" },
+      ...(think ? { output_config: { effort: "low" } } : {}),
+      messages: [{ role: "user", content: userContent }],
+    };
+    return client.messages.create(params as unknown as Anthropic.MessageCreateParamsNonStreaming);
+  };
   const started = Date.now();
-  const response = await client.messages.create({
-    model,
-    max_tokens: MAX_OUTPUT_TOKENS,
-    system: SYSTEM_PROMPT,
-    tools: [EXTRACT_TOOL],
-    tool_choice: { type: "any" },
-    messages: [{ role: "user", content: userContent }],
-  });
+  let response = await ask(thinks);
+  // Free to answer in words, it hardly ever does. Then it's asked again with no choice.
+  if (thinks && response.stop_reason === "end_turn") response = await ask(false);
 
   onUsage?.({
     model: response.model,
@@ -136,7 +168,7 @@ export async function extractWithClaude(
   // Find the tool use block
   for (const block of response.content) {
     if (block.type === "tool_use" && block.name === "extract_syllabus") {
-      return block.input as RawExtraction;
+      return checkedLists(block.input as Record<string, unknown>);
     }
   }
 

@@ -5,6 +5,7 @@
 
 import type { Course, GradeComponent, CourseEvent, Policy, PaletteColor, UnscheduledItem } from "../types";
 import { PALETTE } from "../types";
+import { shortUnitName } from "../unitName";
 import { anchorAndFilterDates, anchorToAcademicYear } from "../academicCalendar";
 
 export { PALETTE };
@@ -12,7 +13,8 @@ export { PALETTE };
 const COMPONENT_TYPES = ["assignment", "exam", "lab", "quiz"] as const;
 const EVENT_TYPES = ["reading", "assignment", "quiz", "exam", "lab"] as const;
 
-// The JSON schema Claude must fill (via tool use / structured output)
+// The JSON schema Claude must fill. The tool is strict, so every property is required: an optional one
+// can be skipped, and strict mode allows only a few of them.
 export const EXTRACT_SCHEMA = {
   type: "object",
   additionalProperties: false,
@@ -21,11 +23,10 @@ export const EXTRACT_SCHEMA = {
     title: { type: "string", description: "Full course title." },
     term: { type: "string", description: "Term as printed, e.g. 'Fall 2026', 'Fall 2023 / Winter 2024'. Season only when no year is printed. Empty string if unknown." },
     yearStated: { type: "boolean", description: "false when the syllabus never prints the year of its term or dates." },
-    instructor: { type: "string", description: "Instructor name. Empty string if unknown." },
     targetGrade: { type: "number", description: "Grade goal stated in syllabus, else 85." },
     subjects: {
       type: "array",
-      description: "Topics/units the course covers, in schedule order.",
+      description: "Topics/units the course covers, in schedule order. Each a short name of at most 45 characters, without its list of subtopics or cases.",
       items: { type: "string" },
     },
     tips: {
@@ -88,7 +89,7 @@ export const EXTRACT_SCHEMA = {
           weight: { type: "number", description: "Percent of grade; 0 for readings." },
           component: { type: "string", description: "The gradeComponents name this belongs to, or empty string." },
         },
-        required: ["type", "title", "date", "weight", "component"],
+        required: ["type", "title", "date", "endDate", "time", "dateConfirmed", "dateNote", "weight", "component"],
       },
     },
     scheduleFound: {
@@ -122,11 +123,11 @@ export const EXTRACT_SCHEMA = {
           description: "Days of the week the class meets, e.g. ['Mon','Wed','Fri'].",
           items: { type: "string", enum: ["Mon","Tue","Wed","Thu","Fri","Sat","Sun"] },
         },
-        startTime: { type: "string", description: "Class start time, e.g. '10:30 AM'." },
-        endTime: { type: "string", description: "Class end time, e.g. '11:50 AM', if stated." },
-        room: { type: "string", description: "Room or location, if stated." },
+        startTime: { type: "string", description: "Class start time, e.g. '10:30 AM'. Empty if unstated." },
+        endTime: { type: "string", description: "Class end time, e.g. '11:50 AM'. Empty if unstated." },
+        room: { type: "string", description: "Room or location. Empty if unstated." },
       },
-      required: ["days"],
+      required: ["days", "startTime", "endTime", "room"],
     },
     prepHoursPerClass: {
       type: "number",
@@ -157,9 +158,9 @@ export const EXTRACT_SCHEMA = {
     },
   },
   required: [
-    "code", "title", "term", "yearStated", "instructor", "targetGrade",
+    "code", "title", "term", "yearStated", "targetGrade",
     "subjects", "tips", "studyMethod", "gradeComponents", "events", "policies",
-    "scheduleFound", "scheduleNote", "prepHoursPerClass", "keyPoints",
+    "scheduleFound", "scheduleNote", "classMeetings", "prepHoursPerClass", "keyPoints", "recurringAssignments",
   ],
 };
 
@@ -185,7 +186,6 @@ export interface RawExtraction {
   title?: string;
   term?: string;
   yearStated?: boolean;
-  instructor?: string;
   targetGrade?: number;
   subjects?: string[];
   tips?: string[];
@@ -463,7 +463,7 @@ export function normalize(
   }
 
   const subjects = (raw.subjects || [])
-    .map((s) => s.trim())
+    .map((s) => shortUnitName(s))
     .filter(Boolean);
 
   const sm = raw.studyMethod || {};
@@ -496,7 +496,6 @@ export function normalize(
     code,
     title,
     term,
-    instructor: (raw.instructor || "").trim() || "Instructor",
     color,
     targetGrade: Math.round(target),
     currentTopic: subjects[0] || title,

@@ -5,6 +5,7 @@
  */
 
 import type Anthropic from "@anthropic-ai/sdk";
+import { extractContent } from "./extract";
 
 const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-5";
 
@@ -65,34 +66,76 @@ const SCHEMA = obj({
   },
 });
 
-/** The grading scheme, or null for a file type Claude can't read directly. Throws when the call fails. */
-export async function extractGrading(data: Buffer, mimeType: string, client: Anthropic): Promise<unknown | null> {
-  let source: Record<string, string>;
-  if (mimeType === "application/pdf") {
-    source = { type: "base64", media_type: mimeType, data: data.toString("base64") };
-  } else if (mimeType === "text/plain") {
-    source = { type: "text", media_type: mimeType, data: data.toString("utf8") };
-  } else {
-    return null;
-  }
-  const params = {
-    model: MODEL,
-    max_tokens: 16_000,
-    system: SYSTEM,
-    messages: [
-      {
-        role: "user",
-        content: [
-          { type: "document", source },
-          { type: "text", text: "Extract the grading scheme of every course in this syllabus." },
-        ],
-      },
-    ],
-    output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+interface Grading {
+  courses?: Array<{ schemes?: Array<{ items?: Array<{ weight?: number }> }> }>;
+}
+
+/** Whether the text of a syllabus looks like it holds its grade breakdown, rather than a picture of it. */
+export function hasGradeText(text: string, pages = 1): boolean {
+  if (text.length / Math.max(1, pages) < 300) return false; // mostly scanned pages with a few typed words
+  return (text.match(/\d\s*(?:%|percent|points?\b|marks?\b|pts\b)/gi) ?? []).length >= 2;
+}
+
+/** Whether an answer is a whole breakdown: every scheme found adds up to about 100%. */
+export function isWholeBreakdown(answer: unknown): boolean {
+  const schemes = ((answer as Grading | null)?.courses ?? []).flatMap((c) => c.schemes ?? []);
+  return schemes.length > 0 && schemes.every((s) => {
+    const sum = (s.items ?? []).reduce((n, i) => n + (Number(i.weight) || 0), 0);
+    return sum >= 97 && sum <= 112; // bonus marks can sit on top
+  });
+}
+
+/**
+ * The grading scheme, or null for a file type Claude can't read directly. Throws when the call fails.
+ * A typed syllabus goes as text, about a third of the price of its page images. The pages themselves go
+ * when it's a scan, when the text has no breakdown in it, or when the answer from the text doesn't add up.
+ */
+export async function extractGrading(
+  data: Buffer,
+  mimeType: string,
+  client: Anthropic,
+  onUsage?: (u: { source: "text" | "pages"; input: number; output: number }) => void
+): Promise<unknown | null> {
+  const read = async (via: "text" | "pages", source: Record<string, string>) => {
+    const params = {
+      model: MODEL,
+      max_tokens: 16_000,
+      system: SYSTEM,
+      messages: [
+        {
+          role: "user",
+          content: [
+            { type: "document", source },
+            { type: "text", text: "Extract the grading scheme of every course in this syllabus." },
+          ],
+        },
+      ],
+      output_config: { effort: "medium", format: { type: "json_schema", schema: SCHEMA } },
+    };
+    // output_config is newer than some SDK typings.
+    const reply = await client.messages.create(params as unknown as Anthropic.MessageCreateParamsNonStreaming);
+    const usage = { source: via, input: reply.usage.input_tokens, output: reply.usage.output_tokens };
+    console.log(`[grading] ${via} model=${reply.model} in=${usage.input} out=${usage.output} stop=${reply.stop_reason}`);
+    onUsage?.(usage);
+    return readJson(reply);
   };
-  // output_config is newer than some SDK typings.
-  const reply = await client.messages.create(params as unknown as Anthropic.MessageCreateParamsNonStreaming);
-  return readJson(reply);
+  const asText = (text: string) => read("text", { type: "text", media_type: "text/plain", data: text });
+
+  if (mimeType === "text/plain") return asText(data.toString("utf8"));
+  if (mimeType !== "application/pdf") return null;
+
+  const content = await extractContent(data, "syllabus.pdf");
+  let fromText: unknown = null;
+  if (content.kind === "text" && !content.truncated && hasGradeText(content.text, content.pages)) {
+    fromText = await asText(content.text).catch(() => null);
+    if (isWholeBreakdown(fromText)) return fromText;
+  }
+  try {
+    return await read("pages", { type: "base64", media_type: mimeType, data: data.toString("base64") });
+  } catch (e) {
+    if (fromText) return fromText;
+    throw e;
+  }
 }
 
 /** The structured answer out of a reply; throws on a refusal or a cut-off one. */

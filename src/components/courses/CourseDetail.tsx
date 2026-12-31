@@ -51,7 +51,7 @@ function buildStudyPrompt(course: Course, kind: string): string {
 
   switch (kind) {
     case "summary":
-      return `I'm studying ${course.title} (${course.code}), taught by ${course.instructor}. The current topic is "${course.currentTopic}".
+      return `I'm studying ${course.title} (${course.code}). The current topic is "${course.currentTopic}".
 
 Course subjects: ${subjects}
 
@@ -64,7 +64,7 @@ Please provide a comprehensive summary of "${course.currentTopic}" that includes
 Keep it clear and student-friendly.`;
 
     case "practice":
-      return `I'm preparing for exams in ${course.title} (${course.code}), taught by ${course.instructor}. Current topic: "${course.currentTopic}".
+      return `I'm preparing for exams in ${course.title} (${course.code}). Current topic: "${course.currentTopic}".
 
 Grade breakdown: ${components}
 Course subjects: ${subjects}
@@ -208,7 +208,7 @@ export default function CourseDetail({ course, onBack, onDelete, onAddSyllabus }
                 {course.title}
               </h1>
               <p style={{ fontSize: 17, fontWeight: 500, color: "var(--ink)", margin: 0 }}>
-                {course.instructor} · {course.term}
+                {course.term}
               </p>
               <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 14 }}>
                 <div style={{ flex: 1, height: 6, borderRadius: 6, background: "var(--track)", overflow: "hidden" }}>

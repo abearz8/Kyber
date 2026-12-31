@@ -23,6 +23,8 @@ const swift = flag("--swift", path.join(HOME, "Desktop/Kyber Test/Kyber Test/Cla
 const out = path.resolve(ROOT, flag("--out", "debug/bench/grading"));
 const effort = flag("--effort", "medium");
 const models = flag("--models", "claude-opus-5-5,claude-sonnet-5-5,claude-haiku-5-5").split(",");
+/** The server's own path: text first, page images when needed. Uses the server's model. */
+const viaLib = args.includes("--lib");
 const concurrency = Number(flag("--concurrency", "4")); // per model
 
 const PRICE: Record<string, [number, number]> = {
@@ -58,13 +60,22 @@ const schema = obj({
 });
 
 interface Item { name: string; weight: number; minimum: number; minimum_quote: string; note: string }
-interface Row { file: string; ms: number; input: number; output: number; error?: string; matched: number; expected: number; extra: number; sumOk: boolean; rules: string; missing: string[] }
+interface Row { file: string; ms: number; input: number; output: number; error?: string; matched: number; expected: number; extra: number; sumOk: boolean; rules: string; missing: string[]; via?: string }
 
 async function one(model: string, file: string): Promise<Row> {
-  const exp = BENCH[file];
+  const exp = BENCH[file] ?? { components: [], rules: [] };
   const row: Row = { file, ms: 0, input: 0, output: 0, matched: 0, expected: exp.components.length, extra: 0, sumOk: false, rules: "", missing: [] };
   const started = Date.now();
   try {
+    let answer: any;
+    if (viaLib) {
+      const { extractGrading } = await import("../src/lib/parser/grading");
+      const { getClient } = await import("../src/lib/parser");
+      answer = await extractGrading(fs.readFileSync(path.join(dir, file)), "application/pdf", getClient(), (u) => {
+        row.input += u.input; row.output += u.output; row.via = (row.via ? row.via + "+" : "") + u.source;
+      });
+      row.ms = Date.now() - started;
+    } else {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
       method: "POST",
       signal: AbortSignal.timeout(150_000), // the app's own timeout
@@ -88,7 +99,8 @@ async function one(model: string, file: string): Promise<Row> {
     row.input = (j.usage.input_tokens ?? 0) + (j.usage.cache_read_input_tokens ?? 0) + (j.usage.cache_creation_input_tokens ?? 0);
     row.output = j.usage.output_tokens;
     if (j.stop_reason !== "end_turn") throw new Error(`stop_reason ${j.stop_reason}`);
-    const answer = JSON.parse(j.content.find((b: any) => b.type === "text").text);
+    answer = JSON.parse(j.content.find((b: any) => b.type === "text").text);
+    }
     fs.mkdirSync(path.join(out, model), { recursive: true });
     fs.writeFileSync(path.join(out, model, file.replace(/\.pdf$/i, ".json")), JSON.stringify(answer, null, 2));
     // Best scheme of any course: a syllabus with several breakdowns is right if one matches.
@@ -120,7 +132,7 @@ async function one(model: string, file: string): Promise<Row> {
 
 async function main() {
   fs.mkdirSync(out, { recursive: true });
-  const files = Object.keys(BENCH).filter((f) => fs.existsSync(path.join(dir, f)));
+  const files = args.includes("--all") ? fs.readdirSync(dir).filter((f) => /\.pdf$/i.test(f)).sort() : Object.keys(BENCH).filter((f) => fs.existsSync(path.join(dir, f)));
   const all = await Promise.all(models.map(async (model) => {
     const rows: Row[] = []; let next = 0;
     await Promise.all(Array.from({ length: concurrency }, async () => { while (next < files.length) rows.push(await one(model, files[next++])); }));
@@ -133,7 +145,7 @@ async function main() {
     const lat = rows.map((r) => r.ms).sort((a, b) => a - b);
     console.log(`\n=== ${model}: grades ${sum((r) => r.matched)}/${sum((r) => r.expected)}, extras ${sum((r) => r.extra)}, sums ok ${rows.filter((r) => r.sumOk).length}/${rows.length}, ` +
       `errors ${rows.filter((r) => r.error).length}, in ${sum((r) => r.input)}, out ${sum((r) => r.output)}, $${(cost / rows.length).toFixed(4)}/syllabus, median ${lat[lat.length >> 1]}ms, max ${lat[lat.length - 1]}ms`);
-    for (const r of rows) console.log(`  ${r.file.padEnd(44)} ${r.matched}/${r.expected} extra ${r.extra} rules ${r.rules || "-"} ${r.ms}ms ${r.error ?? ""}${r.missing.length ? " missing: " + r.missing.join("; ") : ""}`);
+    for (const r of rows) console.log(`  ${r.file.padEnd(44)} ${r.matched}/${r.expected} extra ${r.extra} rules ${r.rules || "-"} ${r.ms}ms ${r.via ?? ""} ${r.error ?? ""}${r.missing.length ? " missing: " + r.missing.join("; ") : ""}`);
   }
   fs.writeFileSync(path.join(out, "summary.json"), JSON.stringify(all, null, 2));
 }
