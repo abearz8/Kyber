@@ -7,9 +7,13 @@ export type KyberUser = { id: string; email?: string };
 
 const cache = new Map<string, { user: KyberUser; until: number }>();
 
-export async function userFromRequest(req: Request): Promise<KyberUser | null> {
+export function tokenFromRequest(req: Request): string {
   const header = req.headers.get("authorization") || "";
-  const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+  return header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+}
+
+export async function userFromRequest(req: Request): Promise<KyberUser | null> {
+  const token = tokenFromRequest(req);
   if (!token) return null;
 
   const hit = cache.get(token);

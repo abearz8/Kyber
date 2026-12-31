@@ -5,6 +5,9 @@
     },
     "src/app/api/claude/route.ts": {
       "maxDuration": 180
+    },
+    "src/app/api/jobs/route.ts": {
+      "maxDuration": 300
     }
   }
 }

@@ -30,15 +30,15 @@ export const EXTRACT_SCHEMA = {
     },
     tips: {
       type: "array",
-      description: "Short, concrete tips for doing well (exam style, workload quirks, what's weighted heavily).",
+      description: "Zero to four course-specific tips the syllabus supports, one short sentence each. Nothing already said in policies or a component's rule.",
       items: { type: "string" },
     },
     studyMethod: {
       type: "object",
       additionalProperties: false,
       properties: {
-        name: { type: "string", description: "A study approach that fits how this course is graded." },
-        why: { type: "string", description: "One sentence on why it fits." },
+        name: { type: "string", description: "Two to five words: a study approach that fits how this course is graded." },
+        why: { type: "string", description: "One short sentence naming the graded work that makes it fit." },
       },
       required: ["name", "why"],
     },
@@ -101,13 +101,13 @@ export const EXTRACT_SCHEMA = {
     },
     policies: {
       type: "array",
-      description: "Notable policies (late penalty, attendance, exam format).",
+      description: "Every rule that affects marks or standing, one entry each, with its numbers and exceptions.",
       items: {
         type: "object",
         additionalProperties: false,
         properties: {
-          label: { type: "string" },
-          value: { type: "string" },
+          label: { type: "string", description: "One to four words." },
+          value: { type: "string", description: "The rule in one short sentence (two only if it would be wrong otherwise), numbers and exceptions kept." },
         },
         required: ["label", "value"],
       },

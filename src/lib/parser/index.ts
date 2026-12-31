@@ -11,10 +11,11 @@ import type { Course } from "../types";
 
 let _client: Anthropic | null = null;
 
-function getClient(): Anthropic {
+export function getClient(): Anthropic {
   if (!_client) {
     _client = new Anthropic({
       apiKey: process.env.ANTHROPIC_API_KEY,
+      maxRetries: 1, // one retry for a dropped connection or an overloaded API, never a string of paid ones
     });
   }
   return _client;

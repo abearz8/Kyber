@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { userFromRequest, rateLimited } from "@/lib/auth";
+import { randomUUID } from "crypto";
+import { tokenFromRequest, userFromRequest, rateLimited } from "@/lib/auth";
+import { callRpc, JobsNotSetUp } from "@/lib/jobs";
 
 // Proxy for the Kyber iOS app's Claude calls ("Tell Kyber what's changed" and the grading-scheme
 // read of each uploaded syllabus). The app sends a normal Messages API body; this route checks
@@ -42,6 +44,23 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
   }
   if (typeof body.max_tokens !== "number" || body.max_tokens > MAX_TOKENS_CAP) body.max_tokens = MAX_TOKENS_CAP;
   delete body.stream; // the app reads one JSON reply
+
+  // Builds before 21 reschedule through here, as a conversation with tools. Its first turn takes one of
+  // the day's three reschedules, so an older app can't get around the limit.
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  if (Array.isArray(body.tools) && body.tools.length > 0 && !messages.some((m) => m?.role === "assistant")) {
+    const tz = /\(([A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*)\)/.exec(JSON.stringify(messages[0] ?? ""))?.[1] ?? "UTC";
+    try {
+      const quota = await callRpc<{ allowed: boolean }>(tokenFromRequest(req), "use_reschedule", { p_id: randomUUID(), p_tz: tz });
+      if (!quota.allowed) {
+        return NextResponse.json({ error: { message: "you've used today's three reschedules" } }, { status: 429 });
+      }
+    } catch (e) {
+      if (!(e instanceof JobsNotSetUp)) {
+        return NextResponse.json({ error: { message: "try again in a minute" } }, { status: 503 });
+      }
+    }
+  }
   body.metadata = { user_id: user.id };
 
   const upstream = await fetch("https://api.anthropic.com/v1/messages", {

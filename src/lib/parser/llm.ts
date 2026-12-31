@@ -40,7 +40,15 @@ GRADES
 - Bonus / extra credit (e.g. "up to 5% bonus for research participation") is its own component with \`bonus\` true; it is not part of the base 100.
 - Keep one component per line of the grade table. "Two tests, 20% each" is two components (Test 1, Test 2); "10 online assignments, 1.5% each" is one 15% component with \`count\` 10.
 - \`minimum\`: the least a student must score on that component to pass the course ("must get at least 45% on the final"); 0 if none.
-- \`rule\`: one short sentence for anything else that changes how it counts — best N of M, dropped lowest, one of two options, missed-test weight moving to the final, sub-weights of its stages (e.g. "Report 12%, presentation 5%, peer evaluation 3%"). Empty if none.`;
+- \`rule\`: one short sentence for anything else that changes how it counts — best N of M, dropped lowest, one of two options, missed-test weight moving to the final, sub-weights of its stages (e.g. "Report 12%, presentation 5%, peer evaluation 3%"). Empty if none.
+
+WHAT STUDENTS READ (\`policies\`, \`tips\`, \`studyMethod\`)
+Students skim these on a phone. Write each one plainly, lead with the rule or number, and stop.
+- Accuracy comes before brevity. Keep every number, date, deadline, condition and exception exactly as the syllabus states it. When a rule has an exception or a limit, it stays in the same entry ("10% a day late, up to 3 days; not accepted after that"). If a rule truly needs a second sentence to stay correct, use it.
+- \`policies\`: every rule that can cost or earn marks or get a student in trouble: late work, missed tests and make-ups, extensions and accommodation deadlines, attendance and participation, pass requirements, grade rounding or appeals, calculator and exam aids, group work, collaboration, AI use, academic integrity terms specific to this course. One entry per rule. \`label\` is one to four words. \`value\` is one short sentence, two at most. Leave out university boilerplate that has no number, deadline or course-specific condition (generic statements that plagiarism is an offence, support services, land acknowledgements).
+- \`tips\`: zero to four, one short sentence each. A tip must come from something this syllabus says and tell the student something they can act on (what an exam covers or its format, which work builds on earlier work, where the schedule is heavy). Give none rather than a weak one. Never give advice that fits any course ("start early", "attend class", "review your notes"), and never assume anything the syllabus doesn't say.
+- \`studyMethod\`: \`name\` is two to five words. \`why\` is one short sentence naming the graded work in this course that makes it fit.
+- Say each thing once across \`policies\`, \`tips\`, \`studyMethod\` and the \`rule\` and \`minimum\` of grade components. If a component's \`rule\` already says it, don't repeat it as a policy or a tip, unless it is a requirement to pass the course, which is always also a policy.`;
 
 const EXTRACT_TOOL: Anthropic.Tool = {
   name: "extract_syllabus",
