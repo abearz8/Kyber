@@ -27,7 +27,8 @@ Changes (\`changes\`, in order; leave fields a change doesn't use as "" or [] or
 
 Reading the note:
 - "After 5 pm" is 17:00 to 24:00; "evening" 17:00 to 21:00; "morning" 06:00 to 12:00; "afternoon" 12:00 to 17:00; "tonight" today 17:00 to 24:00; "away", "sick" or "busy" with no time is the whole day.
-- No day named means today and the rest of this week. Don't touch days or times the note doesn't mention.
+- No day named means today only: the student is asking about today's plan, and Kyber moves the rest to later days by itself. "This week" means today through Sunday. Don't touch days or times the note doesn't mention.
+- Tired, stressed, "go easier" or "lighter" with nothing more is clear enough: shorten today's movable blocks to about three quarters of their length, in 5-minute steps. Don't ask how much.
 - If the note is unclear, isn't about their schedule, or needs nothing, return no changes and say what you'd need to know. Never guess a date.
 
 \`message\` is shown to the student as is: one or two short, plain sentences in second person saying what changed, with days and times. No markdown, no ids like b12.`;
